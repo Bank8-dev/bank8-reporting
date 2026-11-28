@@ -477,7 +477,10 @@ async fn step_generate(pool: &sqlx::PgPool, input: &serde_json::Value) -> ProxyB
 
     // Load the template definition behind this run. This is a read of the
     // service's OWN registry, joined to the run's obligation.
-    let Some(run_id) = input["run_id"].as_str().and_then(|s| Uuid::parse_str(s).ok()) else {
+    let Some(run_id) = input["run_id"]
+        .as_str()
+        .and_then(|s| Uuid::parse_str(s).ok())
+    else {
         return ProxyBackResponse::failure("missing run_id in step input");
     };
     let mut tx = match pool.begin().await {
@@ -588,9 +591,7 @@ async fn step_package(pool: &sqlx::PgPool, input: &serde_json::Value) -> ProxyBa
     };
     let artifact = match crate::serialise::serialise(&document) {
         Ok(a) => a,
-        Err(e) => {
-            return ProxyBackResponse::failure(format!("cannot package the return: {e}"))
-        }
+        Err(e) => return ProxyBackResponse::failure(format!("cannot package the return: {e}")),
     };
 
     // The artifact reference identifies the exact bytes produced, so a re-run

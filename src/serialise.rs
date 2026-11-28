@@ -54,7 +54,10 @@ impl std::fmt::Display for SerialiseError {
         match self {
             Self::NoFacts => write!(f, "the generated return contains no reporting facts"),
             Self::UnsupportedFormat(fmt_) => {
-                write!(f, "unsupported return format {fmt_:?}: expected XBRL or CSV")
+                write!(
+                    f,
+                    "unsupported return format {fmt_:?}: expected XBRL or CSV"
+                )
             }
             Self::InvalidFactName(name) => {
                 write!(f, "fact name {name:?} is not a valid XML element name")
@@ -68,7 +71,8 @@ impl std::error::Error for SerialiseError {}
 /// Escape a CSV field per RFC 4180: quote when it contains a delimiter, quote
 /// or newline, and double any embedded quote.
 fn csv_field(raw: &str) -> String {
-    let needs_quoting = raw.contains(',') || raw.contains('"') || raw.contains('\n') || raw.contains('\r');
+    let needs_quoting =
+        raw.contains(',') || raw.contains('"') || raw.contains('\n') || raw.contains('\r');
     if needs_quoting {
         format!("\"{}\"", raw.replace('"', "\"\""))
     } else {
@@ -162,7 +166,10 @@ pub fn to_xbrl(document: &Value) -> Result<Artifact, SerialiseError> {
         .get("return_code")
         .and_then(|v| v.as_str())
         .unwrap_or("UNKNOWN");
-    let period = document.get("period").and_then(|v| v.as_str()).unwrap_or("");
+    let period = document
+        .get("period")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
     let regulator = document
         .get("regulator")
         .and_then(|v| v.as_str())
@@ -209,10 +216,7 @@ pub fn to_xbrl(document: &Value) -> Result<Artifact, SerialiseError> {
         ));
     }
 
-    body.push_str(&format!(
-        "  <!-- regulator: {} -->\n",
-        xml_text(regulator)
-    ));
+    body.push_str(&format!("  <!-- regulator: {} -->\n", xml_text(regulator)));
     body.push_str("</xbrli:xbrl>\n");
 
     Ok(Artifact {
@@ -300,7 +304,9 @@ mod tests {
         assert!(artifact.body.contains("</xbrli:xbrl>"));
         assert!(artifact.body.contains("<xbrli:context id=\"filing\">"));
         assert!(
-            artifact.body.contains("<xbrli:identifier scheme=\"urn:bank8:return\">CAR"),
+            artifact
+                .body
+                .contains("<xbrli:identifier scheme=\"urn:bank8:return\">CAR"),
             "the filing identity must be in the context"
         );
     }
@@ -379,10 +385,7 @@ mod tests {
 
     #[test]
     fn the_declared_format_selects_the_serialiser() {
-        assert_eq!(
-            serialise(&document("CSV")).expect("csv").extension,
-            "csv"
-        );
+        assert_eq!(serialise(&document("CSV")).expect("csv").extension, "csv");
         assert_eq!(
             serialise(&document("XBRL")).expect("xbrl").extension,
             "xbrl"

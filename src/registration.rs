@@ -266,10 +266,9 @@ const SERVICE_ACTIONS: &[ServiceActionEntry] = &[ServiceActionEntry {
     scope: "bank8:reporting:runs:write",
 }];
 
-
 /// Print the registration JSON to stdout.
 pub fn print(section: Option<String>) -> anyhow::Result<()> {
-        // The utoipa dump lives OUTSIDE this file (OPENAPI_DUMP static in
+    // The utoipa dump lives OUTSIDE this file (OPENAPI_DUMP static in
     // main.rs/lib.rs): test harnesses embedding this file via #[path] carry
     // neither the static nor the openapi module and never print a spec.
     #[cfg(not(test))]
