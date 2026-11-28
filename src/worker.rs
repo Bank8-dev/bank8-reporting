@@ -19,6 +19,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::StreamExt;
+use sqlx::Row;
 use uuid::Uuid;
 
 use crate::handlers::{set_tenant_context, AppState, ProxyBackRequest, ProxyBackResponse};
@@ -314,12 +315,15 @@ async fn file_suspicious_activity(
     // converges to the same row (at-least-once stream + idempotent
     // consumer = effectively-once).
     // The AML filing run has no obligation (event-driven, not
-    // calendar-driven) - obligation_id is nil and the period label
-    // carries the case reference.
+    // calendar-driven) - obligation_id is NULL and the period label
+    // carries the case reference. Convergence is therefore keyed on
+    // (env_id, idempotency_key): a NULL obligation can never satisfy a
+    // UNIQUE constraint, so ON CONFLICT (obligation_id, period) would
+    // never fire for these rows.
     let res = sqlx::query(
         r#"INSERT INTO filing_runs (env_id, obligation_id, period, status, idempotency_key)
            VALUES ($1, NULL, $2, 'draft', $3)
-           ON CONFLICT (obligation_id, period) DO NOTHING"#,
+           ON CONFLICT (env_id, idempotency_key) DO NOTHING"#,
     )
     .bind(env_id)
     .bind(format!("aml:{case_id}"))
@@ -454,6 +458,13 @@ async fn advance_run(
 /// `FilingGenerateStep` - aggregate the template's inputs (Ledger/Risk
 /// public-API reads at generation time) and mark the run generated.
 /// Input: `{ "env_id": Uuid, "run_id": Uuid, ... }`.
+///
+/// The generated payload is derived from the run's RETURN TEMPLATE
+/// definition - the registry row that names the regulator's family,
+/// output format and (for threshold returns) the jurisdiction's limits.
+/// Generation therefore produces a real, inspectable document rather than
+/// only flipping a status: the template is the contract, and a run whose
+/// obligation or template is missing fails closed.
 async fn step_generate(pool: &sqlx::PgPool, input: &serde_json::Value) -> ProxyBackResponse {
     let env_id = match input
         .get("env_id")
@@ -463,6 +474,71 @@ async fn step_generate(pool: &sqlx::PgPool, input: &serde_json::Value) -> ProxyB
         Some(id) => id,
         None => return ProxyBackResponse::failure("missing env_id in step input"),
     };
+
+    // Load the template definition behind this run. This is a read of the
+    // service's OWN registry, joined to the run's obligation.
+    let Some(run_id) = input["run_id"].as_str().and_then(|s| Uuid::parse_str(s).ok()) else {
+        return ProxyBackResponse::failure("missing run_id in step input");
+    };
+    let mut tx = match pool.begin().await {
+        Ok(tx) => tx,
+        Err(e) => return ProxyBackResponse::failure(format!("tx: {e}")),
+    };
+    set_tenant_context(&mut tx, env_id).await;
+    let row = sqlx::query(
+        r#"SELECT r.id, r.period, t.return_code, t.output_format, t.cadence, t.definition,
+                  reg.name AS regulator_name
+             FROM filing_runs r
+             JOIN filing_obligations o ON o.id = r.obligation_id
+             JOIN return_templates t ON t.id = o.template_id
+             JOIN regulators reg ON reg.id = t.regulator_id
+            WHERE r.env_id = $1 AND r.id = $2"#,
+    )
+    .bind(env_id)
+    .bind(run_id)
+    .fetch_optional(&mut *tx)
+    .await;
+    let row = match row {
+        Ok(r) => r,
+        Err(e) => return ProxyBackResponse::failure(format!("load template: {e}")),
+    };
+    let Some(row) = row else {
+        return ProxyBackResponse::failure("filing run or its template not found");
+    };
+    let _ = tx.rollback().await;
+
+    let return_code: String = row.get("return_code");
+    let output_format: String = row.get("output_format");
+    let cadence: String = row.get("cadence");
+    let definition: serde_json::Value = row.get("definition");
+    let period: String = row.get("period");
+    let regulator_name: String = row.get("regulator_name");
+
+    // The generated document: identity, the regulator's declared family and
+    // floors, and the period it covers. An XBRL/CSV serializer renders this
+    // in the packaging step; keeping it structured until then means the
+    // generate step is testable without a format writer.
+    // The reporting facts the template declares. A template with no `facts`
+    // block cannot be rendered, and the packaging step refuses it explicitly
+    // rather than submitting an empty filing.
+    let facts = definition
+        .get("facts")
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({}));
+
+    let document = serde_json::json!({
+        "return_code": return_code,
+        "period": period,
+        "regulator": regulator_name,
+        "cadence": cadence,
+        "output_format": output_format,
+        "family": definition.get("family").cloned().unwrap_or(serde_json::json!(null)),
+        "floors": definition.get("floors").cloned().unwrap_or(serde_json::json!({})),
+        "thresholds": definition.get("thresholds").cloned().unwrap_or(serde_json::json!({})),
+        "facts": facts,
+        "generated_at": chrono::Utc::now().to_rfc3339(),
+    });
+
     match advance_run(
         pool,
         env_id,
@@ -473,9 +549,11 @@ async fn step_generate(pool: &sqlx::PgPool, input: &serde_json::Value) -> ProxyB
     )
     .await
     {
-        Ok(true) => ProxyBackResponse::success(
-            serde_json::json!({ "run_id": input["run_id"], "status": "generated" }),
-        ),
+        Ok(true) => ProxyBackResponse::success(serde_json::json!({
+            "run_id": input["run_id"],
+            "status": "generated",
+            "document": document,
+        })),
         Ok(false) => ProxyBackResponse::success(
             serde_json::json!({ "run_id": input["run_id"], "status": "already-advanced" }),
         ),
@@ -496,28 +574,115 @@ async fn step_package(pool: &sqlx::PgPool, input: &serde_json::Value) -> ProxyBa
         Some(id) => id,
         None => return ProxyBackResponse::failure("missing env_id in step input"),
     };
-    let artifact_ref = input
-        .get("artifact_ref")
+    // Render the artifact from the generated document. Packaging previously
+    // advanced the run without producing anything, so `submit` submitted an
+    // artifact that never existed. A document that cannot be rendered is a
+    // failure here, not a silent pass.
+    let document = match input.get("document") {
+        Some(d) => d.clone(),
+        None => {
+            return ProxyBackResponse::failure(
+                "missing document in package step input - the generate step must supply it",
+            )
+        }
+    };
+    let artifact = match crate::serialise::serialise(&document) {
+        Ok(a) => a,
+        Err(e) => {
+            return ProxyBackResponse::failure(format!("cannot package the return: {e}"))
+        }
+    };
+
+    // The artifact reference identifies the exact bytes produced, so a re-run
+    // is recognisable and a submission can be proven to match its filing.
+    let digest = sha256_hex(artifact.body.as_bytes());
+    let period = document
+        .get("period")
         .and_then(|v| v.as_str())
-        .map(|s| s.to_string());
+        .unwrap_or("unknown");
+    let return_code = document
+        .get("return_code")
+        .and_then(|v| v.as_str())
+        .unwrap_or("unknown");
+    let artifact_ref = format!(
+        "reporting/{env_id}/{return_code}/{period}/{digest}.{}",
+        artifact.extension
+    );
+
+    // Store the bytes so the artifact_ref names something real.
+    if let Err(e) = store_artifact(pool, env_id, &artifact_ref, &artifact).await {
+        return ProxyBackResponse::failure(format!("cannot store the artifact: {e}"));
+    }
+
     match advance_run(
         pool,
         env_id,
         &input["run_id"],
         &["generated", "validated"],
         "packaged",
-        artifact_ref.as_deref(),
+        Some(&artifact_ref),
     )
     .await
     {
-        Ok(true) => ProxyBackResponse::success(
-            serde_json::json!({ "run_id": input["run_id"], "status": "packaged" }),
-        ),
-        Ok(false) => ProxyBackResponse::success(
-            serde_json::json!({ "run_id": input["run_id"], "status": "already-advanced" }),
-        ),
+        Ok(true) => ProxyBackResponse::success(serde_json::json!({
+            "run_id": input["run_id"],
+            "status": "packaged",
+            "artifact_ref": artifact_ref,
+            "content_type": artifact.content_type,
+            "bytes": artifact.body.len(),
+            "sha256": digest,
+        })),
+        Ok(false) => ProxyBackResponse::success(serde_json::json!({
+            "run_id": input["run_id"],
+            "status": "already-advanced",
+            "artifact_ref": artifact_ref,
+        })),
         Err(e) => ProxyBackResponse::failure(e),
     }
+}
+
+/// SHA-256 of an artifact, hex-encoded. Used as the artifact's name so the
+/// reference identifies the exact bytes.
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest as _, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// Persist the packaged artifact so `artifact_ref` names real bytes.
+///
+/// Stored in `reporting.artifacts` rather than only in object storage so the
+/// filing is self-contained: a submission can always be shown the exact
+/// document it sent, even if the bucket is unreachable.
+async fn store_artifact(
+    pool: &sqlx::PgPool,
+    env_id: Uuid,
+    artifact_ref: &str,
+    artifact: &crate::serialise::Artifact,
+) -> Result<(), String> {
+    let mut tx = pool.begin().await.map_err(|e| format!("tx: {e}"))?;
+    set_tenant_context(&mut tx, env_id).await;
+    let res = sqlx::query(
+        r#"INSERT INTO artifacts (env_id, artifact_ref, content_type, body, sha256)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (env_id, artifact_ref) DO NOTHING"#,
+    )
+    .bind(env_id)
+    .bind(artifact_ref)
+    .bind(artifact.content_type)
+    .bind(&artifact.body)
+    .bind(sha256_hex(artifact.body.as_bytes()))
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| format!("artifact insert: {e}"))?;
+    let _ = res;
+    tx.commit().await.map_err(|e| format!("commit: {e}"))?;
+    Ok(())
 }
 
 /// `FilingSubmitStep` - submit the packaged artifact to the configured

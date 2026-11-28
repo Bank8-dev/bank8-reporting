@@ -453,8 +453,11 @@ pub async fn calendar_due_check(
     for row in &due {
         let obligation_id: Uuid = row.get("id");
         let period: String = row.get("period");
-        // Create the draft run - idempotent per (obligation, period);
-        // the idempotency key stays stable across re-fires.
+        // Create the draft run - idempotent per (obligation, period). The
+        // idempotency key stays stable across re-fires, and it is the
+        // conflict target because a caller may override it; (env_id,
+        // idempotency_key) is the single idempotency spine shared with
+        // event-driven AML/SAR runs.
         let run_key = req
             .idempotency_key
             .clone()
@@ -462,7 +465,7 @@ pub async fn calendar_due_check(
         let res = sqlx::query(
             r#"INSERT INTO filing_runs (env_id, obligation_id, period, status, idempotency_key)
                VALUES ($1, $2, $3, 'draft', $4)
-               ON CONFLICT (obligation_id, period) DO NOTHING"#,
+               ON CONFLICT (env_id, idempotency_key) DO NOTHING"#,
         )
         .bind(req.env_id)
         .bind(obligation_id)

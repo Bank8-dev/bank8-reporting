@@ -21,6 +21,7 @@ name = "bank8_reporting_server"
 path = "src/lib.rs"
 
 [dependencies]
+sha2 = "0.10"
 # Platform SDK pin (RS 2.3) - the only cross-repo dependency; carries the
 # entire shared library workspace behind the `sentin8` facade.
 sentin8 = { git = "https://github.com/Sentin8/sentin8-sdk", tag = "sdk-v1.0.0" }
@@ -50,3 +51,7 @@ rust_decimal = { version = "1", features = ["serde-with-str", "db-postgres"] }
 utoipa = { version = "5", features = ["chrono", "uuid", "decimal"] }
 sentin8-cron-sdk = { git = "https://github.com/Sentin8/sentin8-cron", tag = "cron-sdk-v1.0.0" }
 sentin8-flow-sdk = { git = "https://github.com/Sentin8/sentin8-flow", tag = "flow-sdk-v1.0.0" }
+
+[dev-dependencies]
+# Shared Sentin8:Policy contract - one copy instead of eight (TST-11).
+bank8-policy-harness = { path = "../bank8-policy-harness" }

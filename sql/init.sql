@@ -89,19 +89,33 @@ CREATE INDEX IF NOT EXISTS idx_reporting_obligations_env_due
 CREATE TABLE IF NOT EXISTS reporting.filing_runs (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     env_id          UUID NOT NULL,
-    obligation_id   UUID NOT NULL REFERENCES reporting.filing_obligations(id),
+    -- NULL for event-driven filings (AML/SAR): those are triggered by a
+    -- suspicious-activity event, not by a calendar obligation, so there is
+    -- no filing_obligation to point at. Calendar-driven filings always
+    -- carry their obligation.
+    obligation_id   UUID REFERENCES reporting.filing_obligations(id),
     period          TEXT NOT NULL,
     status          TEXT NOT NULL DEFAULT 'draft' CHECK (status IN
         ('draft', 'generated', 'validated', 'packaged', 'submitted', 'acknowledged', 'rejected', 'amended')),
-    -- Idempotency per (obligation, period): a re-fired calendar can
-    -- never double-submit (DESIGN.md §5/§8).
+    -- Idempotency key: a re-fired calendar can never double-submit
+    -- (DESIGN.md §5/§8). It is the single idempotency spine because a NULL
+    -- obligation_id cannot participate in a UNIQUE constraint - PostgreSQL
+    -- treats every NULL as distinct, so ON CONFLICT would never fire for
+    -- event-driven runs and redelivery would double-file.
     idempotency_key TEXT NOT NULL,
     artifact_ref    TEXT,
     validation_errors JSONB,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (obligation_id, period)
+    UNIQUE (env_id, idempotency_key)
 );
+
+-- Calendar-driven runs keep their per-(obligation, period) uniqueness. This
+-- is a partial index so it ignores the event-driven rows whose obligation
+-- is NULL.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_reporting_runs_obligation_period
+    ON reporting.filing_runs (obligation_id, period)
+    WHERE obligation_id IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_reporting_runs_env
     ON reporting.filing_runs (env_id, status);
@@ -356,5 +370,69 @@ BEGIN
         GRANT USAGE ON SCHEMA reporting TO bank8_reporting_service;
         GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA reporting TO bank8_reporting_service;
         GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA reporting TO bank8_reporting_service;
+    END IF;
+END $$;
+-- ── Additive migration: event-driven filings (idempotent) ──────────────────
+-- `CREATE TABLE IF NOT EXISTS` is a no-op on an existing database, so the
+-- obligation_id nullable change and the new idempotency spine are applied
+-- explicitly. Safe to re-run.
+ALTER TABLE reporting.filing_runs ALTER COLUMN obligation_id DROP NOT NULL;
+
+ALTER TABLE reporting.filing_runs
+    DROP CONSTRAINT IF EXISTS filing_runs_obligation_id_period_key;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_reporting_runs_obligation_period
+    ON reporting.filing_runs (obligation_id, period)
+    WHERE obligation_id IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_reporting_runs_idempotency
+    ON reporting.filing_runs (env_id, idempotency_key);
+
+-- ── RPT-1: packaged filing artifacts ──────────────────────────────────────
+--
+-- The packaging step renders the return in the regulator's declared format
+-- (XBRL instance document or CSV extract). Those bytes are stored here so
+-- `filing_runs.artifact_ref` names something that actually exists and a
+-- submission can always be shown the exact document it sent - even if object
+-- storage is unreachable.
+--
+-- `sha256` is the content identity: a re-run of a filing produces identical
+-- bytes, so the same digest proves it is the same artifact.
+
+CREATE TABLE IF NOT EXISTS reporting.artifacts (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    env_id          UUID NOT NULL,
+    artifact_ref    TEXT NOT NULL,
+    content_type    TEXT NOT NULL,
+    body            TEXT NOT NULL,
+    sha256          TEXT NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (env_id, artifact_ref)
+);
+
+CREATE INDEX IF NOT EXISTS idx_reporting_artifacts_env
+    ON reporting.artifacts (env_id, created_at DESC);
+
+ALTER TABLE reporting.artifacts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE reporting.artifacts FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS artifacts_select ON reporting.artifacts;
+CREATE POLICY artifacts_select ON reporting.artifacts FOR SELECT
+    USING (sentin8_context_initialized() AND env_id = sentin8_current_env_id());
+DROP POLICY IF EXISTS artifacts_insert ON reporting.artifacts;
+CREATE POLICY artifacts_insert ON reporting.artifacts FOR INSERT
+    WITH CHECK (sentin8_context_initialized() AND env_id = sentin8_current_env_id());
+
+-- A packaged artifact is immutable: it is the evidence of what was filed.
+DROP POLICY IF EXISTS artifacts_immutable ON reporting.artifacts;
+CREATE POLICY artifacts_immutable ON reporting.artifacts FOR UPDATE
+    USING (false) WITH CHECK (false);
+DROP POLICY IF EXISTS artifacts_no_delete ON reporting.artifacts;
+CREATE POLICY artifacts_no_delete ON reporting.artifacts FOR DELETE
+    USING (false);
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bank8_reporting_service') THEN
+        GRANT SELECT, INSERT ON reporting.artifacts TO bank8_reporting_service;
     END IF;
 END $$;

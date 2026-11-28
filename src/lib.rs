@@ -24,5 +24,6 @@ static OPENAPI_DUMP: fn() -> serde_json::Value = || {
 
 pub mod policy;
 pub mod registration;
+pub mod serialise;
 pub mod server;
 pub mod worker;
