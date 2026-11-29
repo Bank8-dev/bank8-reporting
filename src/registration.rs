@@ -262,7 +262,12 @@ const SERVICE_ACTIONS: &[ServiceActionEntry] = &[ServiceActionEntry {
     service_type: "bank8:reporting",
     platform_domain_key: "bank8:reporting",
     method: "POST",
-    endpoint: "/v1/runs",
+    // `/v1/runs` is GET-only (list); regeneration addresses one run by id.
+    // The placeholder NAME must match the route's (`{id}` here), because the
+    // caller expands it from the request's path parameters before building the
+    // URL (`sentin8::registration::expand_endpoint`). A renamed placeholder is
+    // never substituted and 404s at runtime while looking correct in review.
+    endpoint: "/v1/runs/{id}/regenerate",
     scope: "bank8:reporting:runs:write",
 }];
 
