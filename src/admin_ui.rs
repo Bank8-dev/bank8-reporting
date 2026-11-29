@@ -3,7 +3,7 @@
 // SPDX-FileCopyrightText: Copyright Contributors to the Bank8:Reporting
 // SPDX-License-Identifier: Apache-2.0
 
-//! Bank8:Reporting Admin UI handlers - RFW (Remote Flutter Widget)
+//! Bank8:Reporting Admin UI handlers - SDUI (Server-Driven UI)
 //! definitions for the filing cockpit. Icons are Material Icons code
 //! points (hex strings), per principles §4.15.
 
@@ -12,25 +12,25 @@ use axum::{
     http::HeaderMap,
     Json,
 };
-use sentin8::rfw::page::*;
-use sentin8::rfw::response::AdminUiResponse;
-use sentin8::rfw::widget::*;
+use sentin8::sdui::page::*;
+use sentin8::sdui::response::AdminUiResponse;
+use sentin8::sdui::widget::*;
 use sqlx::Row;
 
 use crate::auth;
 use crate::handlers::{set_tenant_context, AppState};
 
-/// GET /v1/admin/ui/{page} - return the RFW definition for the requested
+/// GET /v1/admin/ui/{page} - return the SDUI definition for the requested
 /// admin page.
 #[utoipa::path(
     get,
     path = "/v1/admin/ui/{page}",
     params(
-        ("page" = String, Path, description = "RFW page name"),
+        ("page" = String, Path, description = "SDUI page name"),
         ("target_env_id" = String, Query, description = "Target env (RLS context)")
     ),
     responses(
-        (status = 200, description = "RFW page definition", body = sentin8::rfw::AdminUiResponse),
+        (status = 200, description = "SDUI page definition", body = sentin8::sdui::AdminUiResponse),
         (status = 403, description = "Caller lacks the admin scope"),
     ),
     security(("bank8:admin" = [])),
@@ -56,8 +56,8 @@ pub async fn get_admin_ui(
         "runs" => runs_page(),
         // ── Policy Studio (design §3.7) - shared page constructors; the
         // guard guarantees `Some` (§3.7 dispatch).
-        p if sentin8::rfw::policy_page("bank8:reporting", p).is_some() => {
-            sentin8::rfw::policy_page("bank8:reporting", p)
+        p if sentin8::sdui::policy_page("bank8:reporting", p).is_some() => {
+            sentin8::sdui::policy_page("bank8:reporting", p)
                 .expect("policy_page checked in guard")
                 .build()
         }
@@ -74,11 +74,11 @@ pub async fn get_admin_ui(
 
 fn overview_page() -> AdminUiPage {
     AdminPage::new("Reporting Overview")
-        .widget(RemoteWidget::Card(WidgetCard {
+        .widget(SduiWidget::Card(WidgetCard {
             title: Some("Filing Cockpit".into()),
             subtitle: None,
             children: vec![
-                RemoteWidget::Text(WidgetText { text: "Filing calendar, obligation status, run lifecycle, and submission history - the vertical's single filing executor.".into(), text_type: WidgetTextType::Body, align: TextAlign::Left, max_lines: None }),
+                SduiWidget::Text(WidgetText { text: "Filing calendar, obligation status, run lifecycle, and submission history - the vertical's single filing executor.".into(), text_type: WidgetTextType::Body, align: TextAlign::Left, max_lines: None }),
             ],
             actions: vec![],
         }))
@@ -87,11 +87,11 @@ fn overview_page() -> AdminUiPage {
 
 fn calendar_page() -> AdminUiPage {
     AdminPage::new("Filing Calendar")
-        .widget(RemoteWidget::Card(WidgetCard {
+        .widget(SduiWidget::Card(WidgetCard {
             title: Some("Obligations".into()),
             subtitle: None,
             children: vec![
-                RemoteWidget::Text(WidgetText { text: "Due returns per regulator cadence; firing a due obligation is idempotent per (return, period) - a re-fired calendar can never double-submit.".into(), text_type: WidgetTextType::Body, align: TextAlign::Left, max_lines: None }),
+                SduiWidget::Text(WidgetText { text: "Due returns per regulator cadence; firing a due obligation is idempotent per (return, period) - a re-fired calendar can never double-submit.".into(), text_type: WidgetTextType::Body, align: TextAlign::Left, max_lines: None }),
             ],
             actions: vec![],
         }))
@@ -100,11 +100,11 @@ fn calendar_page() -> AdminUiPage {
 
 fn runs_page() -> AdminUiPage {
     AdminPage::new("Filing Runs")
-        .widget(RemoteWidget::Card(WidgetCard {
+        .widget(SduiWidget::Card(WidgetCard {
             title: Some("Run Lifecycle".into()),
             subtitle: None,
             children: vec![
-                RemoteWidget::Text(WidgetText { text: "draft → generated → validated → packaged → submitted → acknowledged/rejected, with amended corrections - terminal states never regress.".into(), text_type: WidgetTextType::Body, align: TextAlign::Left, max_lines: None }),
+                SduiWidget::Text(WidgetText { text: "draft → generated → validated → packaged → submitted → acknowledged/rejected, with amended corrections - terminal states never regress.".into(), text_type: WidgetTextType::Body, align: TextAlign::Left, max_lines: None }),
             ],
             actions: vec![],
         }))
@@ -118,7 +118,7 @@ fn runs_page() -> AdminUiPage {
     path = "/v1/admin/overview",
     params(("target_env_id" = String, Query, description = "Target env (RLS context)")),
     responses(
-        (status = 200, description = "obligation/run/submission counts", body = sentin8::rfw::policy_pages::AdminDataRows),
+        (status = 200, description = "obligation/run/submission counts", body = sentin8::sdui::policy_pages::AdminDataRows),
         (status = 403, description = "Caller lacks the admin scope"),
     ),
     security(("bank8:admin" = [])),

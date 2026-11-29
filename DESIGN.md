@@ -158,7 +158,7 @@ endpoints store credential references only - never plaintext secrets.
 |---|---|---|---|
 | Public | `GET /v1/obligations`, `GET /v1/runs`, `GET /v1/runs/{id}`, `POST /v1/runs/{id}/regenerate`, `GET /v1/submissions` | `bank8:reporting:{obligations,runs,submissions}:{read,write}` via Shield | `bank8:reporting:return:{created,updated}` |
 | Internal | `POST /v1/internal/steps/execute` (Flow proxy-back: generate/package/submit/acknowledge guarded transitions), `POST /v1/internal/calendar/schedules/run` (Cron proxy-back due-check - env from the fire envelope; the `sentin8:cron` workload is granted `runs:write` in this service's registration) | Shield + M2M | `bank8:reporting:return:created` |
-| Admin/RFW | `GET /v1/admin/ui/{page}`, `GET /v1/admin/overview` | `bank8:reporting:admin` | - |
+| Admin/SDUI | `GET /v1/admin/ui/{page}`, `GET /v1/admin/overview` | `bank8:reporting:admin` | - |
 
 **Filing chain**: the due-check marks due obligations and plants draft
 runs (idempotent per (obligation, period)); the Flow steps advance the

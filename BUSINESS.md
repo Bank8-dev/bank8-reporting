@@ -29,7 +29,7 @@
 | 5 | Submission & acknowledgment | Submit to the configured regulator endpoint; track acknowledgment/rejection |
 | 6 | Amendments & resubmission | Correction workflow; terminal states never regress |
 | 7 | AML/CTF filing | File STR/SAR/CTR/EFTR/LCTR detected by Bank8:Compliance |
-| 8 | Admin cockpit | RFW filing cockpit: calendar, run status, submission history, DLQ |
+| 8 | Admin cockpit | SDUI filing cockpit: calendar, run status, submission history, DLQ |
 | 9 | Domain events | `bank8:reporting:*` family (return/filing/submission lifecycle) |
 | 10 | Health & ops | Health endpoint, metrics, audit journal |
 
