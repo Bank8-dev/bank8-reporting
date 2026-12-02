@@ -1,7 +1,6 @@
 # Bank8:Reporting - README
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](../../LICENSE)
-[![Built with Rust](https://img.shields.io/badge/Built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 [![Docs](https://img.shields.io/badge/docs/read-3aa757.svg)](https://bank8.dev/docs/services/reporting)
 [![Website](https://img.shields.io/badge/website-bank8.dev-1a73e8.svg)](https://bank8.dev)
 
@@ -13,7 +12,7 @@ Sentin8:Storage, and money movement never touched.
 
 ## Summary
 
-Bank8:Reporting is a Rust service owning the `reporting` schema in the
+Bank8:Reporting is a service owning the `reporting` schema in the
 bank8 vertical database. It turns a jurisdiction-driven filing calendar
 into generated returns (capital, liquidity, financial/statistical, large
 exposures, granular credit), packages them in the regulator's required
