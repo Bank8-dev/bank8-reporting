@@ -258,7 +258,7 @@ async fn process_filing_event(
 ) -> Result<(), String> {
     let env_uuid = Uuid::parse_str(env_id).map_err(|_| format!("unparsable env_id: {env_id}"))?;
 
-    // The AML filing path (RPT-SUB-1): a concluded suspicious case files
+    // The AML filing path a concluded suspicious case files
     // through Reporting. The event payload is self-contained (the
     // payload-completeness rule): case_id + report_kind + env.
     if event_type == "bank8:compliance:suspicious:detected" {
@@ -285,7 +285,7 @@ async fn process_filing_event(
     Ok(())
 }
 
-/// The AML/CTF filing path (RPT-SUB-1 - reporting DESIGN.md §4/§8):
+/// The AML/CTF filing path (reporting DESIGN.md §4/§8):
 /// exactly one filing run per concluded suspicious case, idempotent per
 /// (case, report kind). The run lands in `draft` with the report kind in
 /// its idempotency key - the generation/packaging/submission chain picks
@@ -782,7 +782,7 @@ async fn step_acknowledge(pool: &sqlx::PgPool, input: &serde_json::Value) -> Pro
 /// Dispatch a Flow step execution to the appropriate filing handler.
 /// The handler is sync (the DB half of the step contract); generation's
 /// Ledger/Risk public-API reads run inside the generate step's
-/// implementation as it grows (RPT-GEN-1 scope).
+/// implementation as it grows (scope).
 pub(crate) async fn execute_filing_step(
     pool: &sqlx::PgPool,
     req: &ProxyBackRequest,

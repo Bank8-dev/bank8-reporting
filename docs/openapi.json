@@ -657,7 +657,7 @@
           "meta"
         ],
         "summary": "`GET /v1/health` - service health payload.",
-        "description": "Carries the binary's build identity (`version`/`build`, BUILDID-1) so\ncaptain's monitor populates `make status`'s VERSION column for every\ninstance - the consuming BINARY's identity, never a shared crate's.",
+        "description": "Carries the binary's build identity (`version`/`build`) so\ncaptain's monitor populates `make status`'s VERSION column for every\ninstance - the consuming BINARY's identity, never a shared crate's.",
         "operationId": "health",
         "responses": {
           "200": {

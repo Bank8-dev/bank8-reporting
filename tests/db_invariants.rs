@@ -9,7 +9,7 @@
 //! context-less inserts; the (obligation, period) unique index makes
 //! calendar/idempotency dedupe real; the guarded state machine transitions
 //! only legal states. Skipped when `DATABASE_URL` is unreachable -
-//! matching the platform's TEST-SYS-3 pattern (ledger
+//! matching the platform's pattern (ledger
 //! `tests/db_handlers.rs` is the template).
 
 use sqlx::PgPool;
@@ -376,10 +376,10 @@ async fn aml_filing_run_is_idempotent_per_case() {
     assert_eq!(filed, 1, "exactly one AML filing run per (case, kind)");
 }
 
-// ── RPT-1: a packaged artifact is real, addressable, and immutable ─────────
+// ── a packaged artifact is real, addressable, and immutable ─────────
 
 /// The packaging step must produce bytes that `artifact_ref` names. Before
-/// RPT-1 the run advanced with an `artifact_ref` pointing at nothing.
+/// the run advanced with an `artifact_ref` pointing at nothing.
 #[tokio::test]
 async fn a_packaged_artifact_is_stored_under_its_reference() {
     let Some(pool) = test_pool().await else {

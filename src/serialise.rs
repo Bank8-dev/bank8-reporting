@@ -3,7 +3,7 @@
 // SPDX-FileCopyrightText: Copyright Contributors to the Bank8:Reporting
 // SPDX-License-Identifier: Apache-2.0
 
-//! Regulator return serialisation (RPT-1).
+//! Regulator return serialisation.
 //!
 //! The generate step produces a structured document; this module renders it in
 //! the format the regulator's template actually declares. Previously the

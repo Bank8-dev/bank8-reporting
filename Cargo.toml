@@ -53,7 +53,7 @@ sentin8-cron-sdk = { git = "https://github.com/Sentin8/sentin8-cron", tag = "cro
 sentin8-flow-sdk = { git = "https://github.com/Sentin8/sentin8-flow", tag = "flow-sdk-v1.0.5" }
 
 [dev-dependencies]
-# Shared Sentin8:Policy contract - one copy instead of eight (TST-11).
+# Shared Sentin8:Policy contract - one copy instead of eight.
 #
 # Pinned by tag like every other shared SDK, NOT by path: CI checks out one
 # repository, so a path dependency into a sibling directory cannot resolve and

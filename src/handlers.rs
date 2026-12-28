@@ -385,7 +385,7 @@ pub async fn list_submissions(
     Ok(Json(out))
 }
 
-// ── Calendar due-check (Cron proxy-back - RPT-CAL-1) ───────────────────
+// ── Calendar due-check (Cron proxy-back) ───────────────────
 
 /// The fixed body envelope Cron posts on every fire (ticker.rs
 /// execute_proxy_back) - the env arrives IN THE BODY (Cron is a

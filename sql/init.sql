@@ -262,7 +262,7 @@ CREATE POLICY audit_journal_dml ON reporting.audit_journal
     USING (sentin8_context_initialized() AND env_id = sentin8_current_env_id())
     WITH CHECK (sentin8_context_initialized() AND env_id = sentin8_current_env_id());
 
--- ── Jurisdiction registry seed (platform-scoped data - JUR-REG-1) ────────
+-- ── Jurisdiction registry seed (platform-scoped data) ────────
 -- The four target jurisdictions as registry ROWS, never code (zero
 -- regulator names in services/*/src - principles §4.14 extended to
 -- jurisdictions). Idempotent inserts: ON CONFLICT keeps the registry
@@ -304,7 +304,7 @@ FROM (VALUES
 JOIN reporting.jurisdictions j ON j.country_code = r.country_code
 ON CONFLICT (jurisdiction_id, name) DO NOTHING;
 
--- REG-JUR-2 wave 2: the additional jurisdictions' authorities (same
+-- wave 2: the additional jurisdictions' authorities (same
 -- idempotent pattern; values as registry data, never code).
 INSERT INTO reporting.regulators (jurisdiction_id, name, authority_kind)
 SELECT j.id, r.name, r.authority_kind
@@ -359,7 +359,7 @@ ON CONFLICT (regulator_id, return_code) DO NOTHING;
 -- --print-registration --section=pg_roles). RLS only ENFORCES when the
 -- service does NOT bypass it. These grants give the role table access;
 -- the RLS policies scope the rows. Grants are scoped to the OWN schema
--- only - no blanket grants (SCHEMA-1 discipline).
+-- only - no blanket grants (discipline).
 -- The search_path puts the service's OWN schema FIRST (outbox/
 -- audit_journal resolution for the shell's relay + journal pusher;
 -- unqualified domain tables resolve here too), then public (RLS helpers).
@@ -388,7 +388,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_reporting_runs_obligation_period
 CREATE UNIQUE INDEX IF NOT EXISTS idx_reporting_runs_idempotency
     ON reporting.filing_runs (env_id, idempotency_key);
 
--- ── RPT-1: packaged filing artifacts ──────────────────────────────────────
+-- ── packaged filing artifacts ──────────────────────────────────────
 --
 -- The packaging step renders the return in the regulator's declared format
 -- (XBRL instance document or CSV extract). Those bytes are stored here so

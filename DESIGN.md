@@ -264,7 +264,7 @@ worker consumes the `reporting` family via SSE with ACK.
   double-creates; guarded step transitions are effectively-once;
   terminal states never regress; the AML path files at-most-once per
   (case, kind).
-- **E2E** - UI-only through the BFF (E2E-REG-1, blocked on the platform's
+- **E2E** - UI-only through the BFF (blocked on the platform's
   WKR-ST1). Live regulator submission is out of scope (adapter seams).
 
 ## 10. Open Questions

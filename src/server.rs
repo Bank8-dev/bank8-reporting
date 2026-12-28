@@ -89,7 +89,7 @@ pub fn routes(router: axum::Router<AppState>, state: AppState) -> axum::Router<A
         // Flow proxy-back (DESIGN.md §4 - one of the narrow internal-API
         // exceptions: the steps are already event-triggered).
         .route("/v1/internal/steps/execute", post(handlers::execute_step))
-        // Calendar due-check (Cron proxy-back - RPT-CAL-1): Cron posts to
+        // Calendar due-check (Cron proxy-back): Cron posts to
         // {internalPath}/schedules/run with its fixed body envelope.
         .route(
             "/v1/internal/calendar/schedules/run",

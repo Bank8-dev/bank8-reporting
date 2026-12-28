@@ -8,7 +8,7 @@
 //! that env's filing obligations from the jurisdiction registry
 //! (platform-scoped rows provisioned by `vertical init`), idempotently -
 //! the (env, template, period) unique index is the dedupe floor
-//! (reporting DESIGN.md §3; JUR-REG-1/RPT-CAL-1).
+//! (reporting DESIGN.md §3;).
 //!
 //! Uses the same SSE pattern as the vertical event consumers (see the ledger DESIGN.md).
 
@@ -180,7 +180,7 @@ async fn handle_message(pool: &PgPool, msg: &sentin8::bus::contracts::Message) {
 /// Materialize the env's filing obligations from the jurisdiction
 /// registry - one obligation per prudential return template for the
 /// current period, next-due derived from the template cadence
-/// (RPT-CAL-1). Idempotent: the (env, template, period) unique index is
+///. Idempotent: the (env, template, period) unique index is
 /// the dedupe floor - a re-fired env-init never double-creates.
 ///
 /// Registry tables are platform-scoped (no RLS); obligation rows are
