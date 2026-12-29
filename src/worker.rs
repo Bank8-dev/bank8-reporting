@@ -96,10 +96,13 @@ pub async fn spawn(state: &AppState) {
     // Cert-presenting Flow identity (CERTFREE-4V): the `reporting-worker`
     // workload certificate re-drives filing workflows via
     // `resume`/`retry` - the TLS handshake IS the identity; the registry
-    // map authorizes the flow scopes (registration.rs::M2M_GRANTS). One
-    // transport feeds BOTH the FlowClient and the step-handler profile
-    // registration below. A missing transport is fatal for Flow access -
-    // the identity cannot be sourced anywhere else (no fallback).
+    // map authorizes the flow scopes (registration.rs::M2M_GRANTS). The
+    // step-handler profile registration below rides a reqwest transport
+    // built from the same certificate; the FlowClient is built from the
+    // identity paths because the Flow SDK pins its own platform SDK
+    // generation, so a `sentin8-middleware` transport value cannot cross
+    // between them. A missing identity is fatal for Flow access - it
+    // cannot be sourced anywhere else (no fallback).
     let flow = match build_workload_http(&state.config.sentin8_auth_issuer, "reporting-worker")
         .await
     {
@@ -114,10 +117,33 @@ pub async fn spawn(state: &AppState) {
             {
                 tracing::warn!(error = %e, "failed to register reporting step handler profile with Flow");
             }
-            Some(sentin8_flow_sdk::client::FlowClient::from_transport(
-                state.config.sentin8_flow_url.clone(),
-                sentin8::middleware::http_client::Sentin8HttpClient::from_client(http),
-            ))
+            match sentin8::auth::m2m::ensure_workload_certificate(
+                &state.config.sentin8_auth_issuer,
+                "reporting-worker",
+                &sentin8::auth::m2m::platform_ca_path(),
+            )
+            .await
+            {
+                Ok(cert) => match sentin8_flow_sdk::client::FlowClient::with_workload_identity(
+                    &state.config.sentin8_flow_url,
+                    &cert.ca_cert_path,
+                    &cert.cert_path,
+                    &cert.key_path,
+                ) {
+                    Ok(c) => Some(c),
+                    Err(e) => {
+                        tracing::error!(
+                            error = %e,
+                            "reporting-worker: Flow client build failed - Flow re-drive disabled"
+                        );
+                        None
+                    }
+                },
+                Err(e) => {
+                    tracing::error!(error = %e, "reporting-worker: Flow identity unavailable");
+                    None
+                }
+            }
         }
         Err(e) => {
             tracing::error!(
